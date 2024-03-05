@@ -1,4 +1,4 @@
-<#
+﻿<#
     .DESCRIPTION
         O Script tem como objetivo de atualizar o primary user do dispositivo
 
@@ -40,6 +40,63 @@ $DeviceName = "W10-02"
 #$LocalUser = $env:USERNAME + '@'
 $LocalUser = 'admin@'
 
+function Set-Directory {
+    $Directory = "C:\Temp\PrimaryUser"
+ 
+    if (!(Test-Path $Directory)) {
+        $DirResult = New-Item -Path $Directory -ItemType Directory -Force -InformationAction Stop
+        Return $DirResult.FullName
+    }
+    else {
+        Return $Directory
+    }
+}
+ 
+function Write-Log {
+ 
+    param(
+        [Parameter(Mandatory = $True, HelpMessage = "Inserir a mensagem para ser adicionada no log.")][string]$Mensagem,
+        [Parameter(Mandatory = $True, HelpMessage = "Inserir o componente responsagem por essa linha do log.")][String]$Componente,
+        [parameter(Mandatory = $true, HelpMessage = "Definir a classicação do tipo de log:
+ 
+        Informação
+        Alerta
+        Erro")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateSet("Informação", "Alerta", "Erro")]
+        [string]$Classificacao
+    );
+ 
+    $Dir = Set-Directory
+    $LogName = "PrimaryUser.log"
+    $LogDir = "$Dir\$LogName"
+ 
+    if (!(Test-Path $LogDir)) {
+        New-Item -Name $LogName -Path $Dir -ItemType File -Force
+        
+    }
+ 
+    if (-not(Test-Path -Path 'variable:global:TimezoneBias')) {
+        [string]$global:TimezoneBias = [System.TimeZoneInfo]::Local.GetUtcOffset((Get-Date)).TotalMinutes
+ 
+        if ($TimezoneBias -match "^-") {
+            $TimezoneBias = $TimezoneBias.Replace('-', '+')
+        }
+ 
+        else {
+            $TimezoneBias = '-' + $TimezoneBias
+        }
+    }
+ 
+    $Time = -join @((Get-Date -Format "HH:mm:ss.fff"), $TimezoneBias)
+    $Date = (Get-Date -Format "dd-MM-yyyy")
+    $Context = $([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
+ 
+    $logmessage = "<![LOG[$Mensagem]LOG]!><time=`"$($time)`" date=`"$($date)`" component=`"$($Componente)`" context=`"$($Context)`" type=`"$($Classificacao)`" thread=`"$($PID)`">";
+ 
+    Out-File -FilePath $LogDir -Append -InputObject $logmessage -Encoding UTF8;
+ 
+}
 
 function Get-DeviceID {
     
@@ -47,49 +104,37 @@ function Get-DeviceID {
         $DeviceUri = "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=deviceName eq '$DeviceName'"
         $DeviceResponse = (Invoke-RestMethod -Uri $DeviceUri -Headers $headers -Method Get)
         $DeviceID = $DeviceResponse.value.id
+
+        Write-Log -Mensagem "Informações do Dispositivo:" -Componente "Get-DeviceID" -Classificacao Informação
+        Write-Log -Mensagem "ID: $DeviceID." -Componente "Get-DeviceID" -Classificacao Informação
+        Write-Log -Mensagem "Nome: $($DeviceResponse.value.deviceName)." -Componente "Get-DeviceID" -Classificacao Informação
+        
+
         return $DeviceID
     }
     catch {
-        Write-output "Error : $($error[0].exception.message)"
+        Write-Log -Mensagem "Error : $($error[0].exception.message)" -Componente "Get-DeviceID" -Classificacao Informação
     }
 }
 
 function Get-UserID {
 
     try {
-        $UserUri = "https://graph.microsoft.com/v1.0/users?`$select=id,displayName,userPrincipalName,lastPasswordChangeDateTime&`$filter=startsWith(userPrincipalName,'$($LocalUser)')"
+        $UserUri = "https://graph.microsoft.com/v1.0/users?`$select=id,displayName,userPrincipalName&`$filter=startsWith(userPrincipalName,'$($LocalUser)')"
         $UserResponse = (Invoke-RestMethod -Uri $UserUri -Headers $headers -Method Get)
         $UserID = $UserResponse.value.id
+
+        Write-Log -Mensagem "Informações do Usuário:" -Componente "Get-DeviceID" -Classificacao Informação
+        Write-Log -Mensagem "ID: $UserID." -Componente "Get-UserID" -Classificacao Informação
+        Write-Log -Mensagem "Nome: $($UserResponse.value.displayName)." -Componente "Get-UserID" -Classificacao Informação
+        Write-Log -Mensagem "UserPrincipalName: $($UserResponse.value.userPrincipalName)" -Componente "Get-UserID" -Classificacao Informação
+
         return $UserID
     }
     catch {
-        Write-output "Error : $($error[0].exception.message)"
+        Write-Log -Mensagem "Error : $($error[0].exception.message)" -Componente "Get-UserID" -Classificacao Informação
     }    
 }
-
-function Set-NewPrimaryUser {
-
-    param (
-        [string]$DeviceID,
-        [string]$UserID
-    )
-    
-    try {
-        $DeviceIDUri = "https://graph.microsoft.com/beta/deviceManagement/manageddevices('$DeviceID')/users/`$ref"
-        $UserIDUri = "https://graph.microsoft.com/beta/users/" + $UserID
-        $id = "@odata.id"
-        $Body = @{ $id = "$UserIDUri" } | ConvertTo-Json -Compress
-        $response = (Invoke-RestMethod -Uri $DeviceIDUri -Headers $headers -Method POST -Body $Body)
-        return $response
-    }
-    catch {
-        Write-output "Error : $($error[0].exception.message)"
-    }
-}
-
-$DID = Get-DeviceID
-$UID = Get-UserID
-Set-NewPrimaryUser -DeviceID $DID -UserID $UID
 
 function Get-CurrentlyPrimaryUser {
 
@@ -100,11 +145,33 @@ function Get-CurrentlyPrimaryUser {
         $PrimaryUserUri = "https://graph.microsoft.com/beta/deviceManagement/manageddevices('$DeviceID')/users"
         $PrimaryUserResponse = (Invoke-RestMethod -Uri $PrimaryUserUri -Headers $headers -Method Get)
         $PrimaryUserID = $PrimaryUserResponse.value.id
+
+        Write-Log -Mensagem "Usuário: $($PrimaryUserResponse.value.displayName) 
+        UserPrincipalName: $($PrimaryUserResponse.value.userPrincipalName) 
+        ID: $PrimaryUserID." -Componente "Get-CurrentlyPrimaryUser" -Classificacao Informação
+
         return $PrimaryUserID
     }
     catch {
-        Write-output "Error : $($error[0].exception.message)"
+        Write-Log -Mensagem "Error : $($error[0].exception.message)" -Componente "Get-CurrentlyPrimaryUser" -Classificacao Informação
     }
 }
 
-Get-CurrentlyPrimaryUser -DeviceID $DID
+function Test-PrimaryUser {
+
+    $DID = Get-DeviceID
+    $UID = Get-UserID
+    $CurrentlyPrimaryUser = Get-CurrentlyPrimaryUser -DeviceID $DID
+
+    if ($UID -eq $CurrentlyPrimaryUser) {
+        Write-Log -Mensagem "Primary User correto" -Componente "Check-PrimaryUser" -Classificacao Informação
+        return $true
+    }
+    else {
+        Write-Log -Mensagem "Primary User incorreto" -Componente "Check-PrimaryUser" -Classificacao Informação
+        return $false
+    }
+    
+}
+
+if(Test-PrimaryUser){Exit 0} else {Exit 1}
