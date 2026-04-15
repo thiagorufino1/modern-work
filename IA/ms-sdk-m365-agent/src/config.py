@@ -17,3 +17,4 @@ class Config:
         self.sensitivity_name = env.get("M365_AGENT_SENSITIVITY_NAME", "Internal")
         self.sensitivity_type = env.get("M365_AGENT_SENSITIVITY_TYPE", "https://schema.org/Message")
         self.sensitivity_schema_type = env.get("M365_AGENT_SENSITIVITY_SCHEMA_TYPE", "CreativeWork")
+        self.max_history_turns = int(env.get("M365_AGENT_MAX_HISTORY_TURNS", 20))
