@@ -8,9 +8,9 @@
 #>
 
 # App Registrations
-$clientId = "84918e1b-058d-4f25-a32b-a17beb8dc914"
+$clientId = ""
 $clientSecret = ""
-$tenantId = "783f9353-3381-4168-b6bc-a439b25dfc6a"
+$tenantId = ""
 
 # Key Vault
 $keyVaultName = "kv-bios-pwd"  #Nome do Key Vault.
@@ -79,32 +79,27 @@ function Get-Manufacturer {
     Return $Manufacturer
 }
 
+
 function Get-DellModule {
-
-    if (Test-Path -Path "C:\Program Files\WindowsPowerShell\Modules\DellBIOSProvider") {
-        Import-Module -Name DellBIOSProvider -ErrorAction SilentlyContinue
-    }
-    else {
-        Install-PackageProvider -Name Nuget -Force -ErrorAction SilentlyContinue
-        Start-Sleep 2
-        Install-Module -Name DellBIOSProvider -Force -Scope AllUsers -ErrorAction SilentlyContinue
-        Start-Sleep 2
-        Import-Module -Name DellBIOSProvider -ErrorAction SilentlyContinue
-    }
-
-    $DellBIOSProvider = Get-Module DellBIOSProvider
- 
-    if ($DellBIOSProvider) {
- 
-        Write-Log -Mensagem "O módulo DellBIOSProvider (versão $($DellBIOSProvider.Version)) foi encontrado." -Componente "Get-DellModule" -Classificacao Informação
+    try {
+        $approvedVersion = [version]'0.0'
+        $versionConfigured = [version]::TryParse($env:MODERN_WORK_DELL_BIOS_PROVIDER_VERSION, [ref]$approvedVersion)
+        if (-not $versionConfigured) {
+            throw 'Configure MODERN_WORK_DELL_BIOS_PROVIDER_VERSION com a versão aprovada de DellBIOSProvider.'
+        }
+        $moduleDirectory = Join-Path $env:ProgramW6432 "WindowsPowerShell\Modules\DellBIOSProvider\$approvedVersion"
+        $moduleManifest = Join-Path $moduleDirectory 'DellBIOSProvider.psd1'
+        if (-not (Test-Path -LiteralPath $moduleManifest -PathType Leaf)) {
+            throw 'A versão aprovada de DellBIOSProvider deve ser instalada antes de executar este script.'
+        }
+        Import-Module -Name $moduleManifest -RequiredVersion $approvedVersion -ErrorAction Stop
+        Write-Log -Mensagem "O módulo DellBIOSProvider (versão $approvedVersion) foi encontrado." -Componente "Get-DellModule" -Classificacao Informação
         return $true
-       
     }
-    else {
-        Write-Log -Mensagem "A instalação do módulo DellBIOSProvider falhou." -Componente "Get-DellModule" -Classificacao Informação
+    catch {
+        Write-Log -Mensagem "Falha ao carregar DellBIOSProvider. $($_.Exception.Message)" -Componente "Get-DellModule" -Classificacao Informação
         return $false
     }
-   
 }
 
 function Get-isPwdSet {
@@ -167,7 +162,7 @@ if ($Fabricante -like "*Dell*") {
 
     }
     else {
-        Write-Log -Mensagem "O Módulo DellBIOSProvider não foi encontrado." -Componente "Verificar Módulo" -Classificacao Informação
+        Write-Log -Mensagem "O módulo DellBIOSProvider não pôde ser carregado." -Componente "Verificar Módulo" -Classificacao Informação
         Exit 0
     }
 }

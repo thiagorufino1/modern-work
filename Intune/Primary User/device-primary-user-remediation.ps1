@@ -8,11 +8,10 @@
 #>
 
 # App Registrations
-$clientId = "27f044fd-dffc-4c75-a5d9-bca69affff22"
+$clientId = ""
 $clientSecret = ""
-$tenantId = "144ac447-f91a-4a05-96f3-caa37e9d992f"
+$tenantId = ""
 
-# Autenticação
 $authUrl = "https://login.microsoftonline.com/$tenantId/oauth2/token"
 
 $authParams = @{

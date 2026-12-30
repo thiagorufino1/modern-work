@@ -8,15 +8,25 @@
 #>
 
 # App Registrations
-$clientId = "84918e1b-058d-4f25-a32b-a17beb8dc914"
+$clientId = ""
 $clientSecret = ""
-$tenantId = "783f9353-3381-4168-b6bc-a439b25dfc6a"
+$tenantId = ""
 
 # Key Vault
 $keyVaultName = "kv-bios-pwd"  #Nome do Key Vault.
 $NewSecretName = "FEV-2024"    #Nome da secret com a senha mais recente.
 
-Import-Module DellBIOSProvider
+$approvedVersion = [version]'0.0'
+$versionConfigured = [version]::TryParse($env:MODERN_WORK_DELL_BIOS_PROVIDER_VERSION, [ref]$approvedVersion)
+if (-not $versionConfigured) {
+    throw 'Configure MODERN_WORK_DELL_BIOS_PROVIDER_VERSION com a versão aprovada de DellBIOSProvider.'
+}
+$moduleDirectory = Join-Path $env:ProgramW6432 "WindowsPowerShell\Modules\DellBIOSProvider\$approvedVersion"
+$moduleManifest = Join-Path $moduleDirectory 'DellBIOSProvider.psd1'
+if (-not (Test-Path -LiteralPath $moduleManifest -PathType Leaf)) {
+    throw 'A versão aprovada de DellBIOSProvider deve ser instalada antes de executar este script.'
+}
+Import-Module -Name $moduleManifest -RequiredVersion $approvedVersion -ErrorAction Stop
 
 function Set-Directory {
     $Directory = "C:\Temp\BiosPassword"
